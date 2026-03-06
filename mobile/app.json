@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Code H.E.R",
+    "slug": "code-her",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "scheme": "codeher",
+    "splash": { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#1a1a2e" },
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.codeher.app" },
+    "android": { "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#1a1a2e" }, "package": "com.codeher.app" }
+  }
+}

@@ -1,0 +1,236 @@
+// Code H.E.R - PostgreSQL schema
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  mentor
+  investor
+  entrepreneur
+}
+
+enum StartupStage {
+  idea
+  validation
+  investor_ready
+  funded
+}
+
+enum StartupStatus {
+  draft
+  submitted
+  under_review
+  validated
+  rejected
+}
+
+enum ApplicationStatus {
+  pending
+  viewed
+  interested
+  declined
+}
+
+enum ValidationStatus {
+  pending
+  approved
+  changes_requested
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  role          Role      @default(entrepreneur)
+  name          String?
+  phone         String?
+  avatarUrl     String?   @map("avatar_url")
+  bio           String?   @db.Text
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  ownedStartups    Startup[]       @relation("StartupOwner")
+  teamMemberships  TeamMember[]
+  userSkills       UserSkill[]
+  matchSuggestions  MatchSuggestion[] @relation("MatchedUser")
+  mentorReviews    MentorReview[]
+  investorProfile  InvestorProfile?
+  applications     InvestorApplication[]
+  joinRequests     JoinRequest[]    @relation("JoinRequestUser")
+
+  @@map("users")
+}
+
+model Skill {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  category  String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  userSkills     UserSkill[]
+  startupNeeds   StartupNeed[]
+
+  @@map("skills")
+}
+
+model UserSkill {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  skillId   String   @map("skill_id")
+  level     String?  // e.g. beginner, intermediate, expert
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill  Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, skillId])
+  @@map("user_skills")
+}
+
+model Startup {
+  id               String         @id @default(cuid())
+  ownerId          String         @map("owner_id")
+  title            String
+  description      String         @db.Text
+  category         String?        // e.g. tech, micro, retail
+  stage            StartupStage   @default(idea)
+  status           StartupStatus  @default(draft)
+  feasibilityScore Float?         @map("feasibility_score")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  owner          User              @relation("StartupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  team           Team?
+  needs          StartupNeed[]
+  mentorReviews  MentorReview[]
+  applications   InvestorApplication[]
+  joinRequests   JoinRequest[]
+  matchSuggestions MatchSuggestion[]
+
+  @@map("startups")
+}
+
+model StartupNeed {
+  id        String   @id @default(cuid())
+  startupId String   @map("startup_id")
+  skillId   String   @map("skill_id")
+  priority  Int      @default(1) // 1 = highest
+  createdAt DateTime @default(now()) @map("created_at")
+
+  startup Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([startupId, skillId])
+  @@map("startup_needs")
+}
+
+model Team {
+  id        String   @id @default(cuid())
+  startupId String   @unique @map("startup_id")
+  name      String
+  status    String   @default("forming") // forming | active
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  startup Startup      @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  members TeamMember[]
+
+  @@map("teams")
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  teamId    String   @map("team_id")
+  userId    String   @map("user_id")
+  role      String   @default("contributor") // co_founder | contributor
+  createdAt DateTime @default(now()) @map("created_at")
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@map("team_members")
+}
+
+model MatchSuggestion {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  startupId String   @map("startup_id")
+  score     Float
+  accepted  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation("MatchedUser", fields: [userId], references: [id], onDelete: Cascade)
+  startup Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, startupId])
+  @@map("match_suggestions")
+}
+
+model MentorReview {
+  id          String           @id @default(cuid())
+  startupId   String           @map("startup_id")
+  mentorId    String           @map("mentor_id")
+  status      ValidationStatus @default(pending)
+  feedbackText String?         @map("feedback_text") @db.Text
+  score       Int?             // e.g. 1-5
+  submittedAt DateTime?        @map("submitted_at")
+
+  startup Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  mentor  User   @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+
+  @@unique([startupId, mentorId])
+  @@map("mentor_reviews")
+}
+
+model InvestorProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique @map("user_id")
+  focusSectors   String[] @map("focus_sectors")
+  ticketSizeMin Int?     @map("ticket_size_min")
+  ticketSizeMax Int?     @map("ticket_size_max")
+  geography      String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("investor_profiles")
+}
+
+model InvestorApplication {
+  id        String            @id @default(cuid())
+  startupId String            @map("startup_id")
+  investorId String           @map("investor_id")
+  status    ApplicationStatus @default(pending)
+  notes     String?           @db.Text
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  startup  Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  investor User    @relation(fields: [investorId], references: [id], onDelete: Cascade)
+
+  @@unique([startupId, investorId])
+  @@map("investor_applications")
+}
+
+model JoinRequest {
+  id        String   @id @default(cuid())
+  startupId String   @map("startup_id")
+  userId    String   @map("user_id")
+  message   String?  @db.Text
+  status    String   @default("pending") // pending | accepted | declined
+  createdAt DateTime @default(now()) @map("created_at")
+
+  startup Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  user    User    @relation("JoinRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([startupId, userId])
+  @@map("join_requests")
+}

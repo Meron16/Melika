@@ -1,0 +1,2 @@
+Replace with icon.png, splash-icon.png, and adaptive-icon.png for production.
+Expo will use defaults if these are missing.
